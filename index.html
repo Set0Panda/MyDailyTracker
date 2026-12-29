@@ -67,7 +67,7 @@ img.prev{max-width:100%;max-height:200px;border-radius:12px;margin-top:8px}
 </style>
 </head>
 <body>
-<header><h1 id="hello">My Daily Routine</h1><div class="sub" id="dateline"></div>
+<header><div class="row"><h1 id="hello" class="grow">My Daily Routine</h1><button id="syncbtn" class="btn alt sm" aria-label="Sync and account">☁️ Sync</button></div><div class="sub" id="dateline"></div>
 <div class="hud"><b id="lvl">Lv 1</b><div class="xp"><i id="xpfill"></i></div><span id="xptxt"></span></div></header>
 <main>
  <section id="v-today"></section>
@@ -87,7 +87,19 @@ let S={base:20,days:{},ropeStart:null,pain:[],meals:{}};
 try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 S.cfg=Object.assign({step:5,wallSecs:30,wallSets:3,ropeStep:30,auto:true},S.cfg||{});S.paused=S.paused||{};
 let notice='';
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+stamp(true);   // first run after this update: existing data gets "time 0" so a cloud copy, if any, wins ties
+// Sync bookkeeping: S.u holds "last changed" times, S.h what each part looked like when last stamped.
+function planStr(){return JSON.stringify([S.base,S.cfg,S.paused,S.ropeStart])}
+function dayStr(k){return JSON.stringify([S.days[k]||null,S.meals[k]||null])}
+function stamp(first){
+  S.u=S.u||{plan:0,days:{}};S.h=S.h||{plan:'',days:{}};
+  const now=first?0:Date.now();
+  const p=planStr();if(p!==S.h.plan){S.h.plan=p;S.u.plan=now}
+  new Set([...Object.keys(S.days),...Object.keys(S.meals),...Object.keys(S.h.days)]).forEach(k=>{
+    const d=dayStr(k);if(d!==S.h.days[k]){S.h.days[k]=d;S.u.days[k]=now}});
+}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const save=()=>{stamp();store();if(window.rtOnSave)window.rtOnSave()};
 const iso=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
 const today=()=>iso(new Date());
 const $=id=>document.getElementById(id);
@@ -315,5 +327,8 @@ $('dateline').textContent=new Date().toLocaleDateString(undefined,{weekday:'long
 renderToday();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>
