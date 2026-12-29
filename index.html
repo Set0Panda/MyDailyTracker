@@ -26,6 +26,10 @@ header{padding:calc(20px + env(safe-area-inset-top)) 18px 8px}
 @keyframes burst{to{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0}}
 .face{font-size:30px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;max-height:260px;overflow:auto;margin-top:8px}
+.chips button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.stats{display:flex;text-align:center}.stats>div{flex:1}.stats b{display:block;font-size:26px;color:var(--accent)}.stats span{font-size:12px;color:var(--mute)}
+svg.ch{width:100%;height:auto;display:block;margin-top:6px}
+details summary{cursor:pointer;font-weight:650}
 .chips button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:6px 12px;font-size:14px;cursor:pointer}
 h1{font-size:22px;margin:0}
 .sub{color:var(--mute);font-size:14px;margin-top:2px}
@@ -132,6 +136,8 @@ function dayRec(d){
   if(d===today()){   // today's list follows the routine; earlier days keep the list they had
     rec.ids=enabledIds();
     S.list.forEach(it=>{if(it.type==='reps'&&rec.t[it.id]==null)rec.t[it.id]=it.n});
+    rec.v=rec.v||{};
+    S.list.forEach(it=>{if(it.on&&!rec.done[it.id])rec.v[it.id]=it.type==='reps'?repsFor(it,rec):it.type==='sets'?it.secs:itemSecs(it)});
   }
   return rec;
 }
@@ -211,7 +217,7 @@ function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)
 function renderToday(){
   const root=$('v-today');root.replaceChildren();renderHUD();
   const d=today(),rec=dayRec(d),ex=exercises(rec);
-  if(!ex.length&&!rec.rest){root.append(el('div',{className:'card'},el('div',{className:'name'},'No activities in your routine yet'),el('div',{className:'tgt'},'Add what you want to do each day.'),el('div',{style:'margin-top:8px'},el('button',{className:'btn',onclick:()=>show('plan')},'Set up my routine'))));return}
+  if(!ex.length&&!rec.rest){root.append(el('div',{className:'card'},el('div',{className:'name'},'No activities yet'),el('div',{style:'margin-top:8px'},el('button',{className:'btn',onclick:()=>show('plan')},'Set up routine'))));return}
   const n=ex.filter(e=>rec.done[e.id]).length;
   root.append(el('div',{className:'card'},
     el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name'},n===ex.length?'All done today — well done! 🎉':n+' of '+ex.length+' done'),el('div',{className:'tgt'},faceNow()[1])),el('span',{className:'face'},faceNow()[0]),el('span',{className:'pill'},'🔥 '+streak()+' day streak')),
@@ -221,8 +227,8 @@ function renderToday(){
       el('button',{className:'btn alt',onclick:()=>{stopTimer();renderToday()}},'Stop')));
   }
   if(rec.rest){
-    root.append(el('div',{className:'card'},el('div',{className:'name'},'Rest day 🛌'),el('div',{className:'tgt'},'Resting is part of getting stronger. Your streak is safe.'),
-      el('div',{style:'margin-top:8px'},el('button',{className:'btn alt sm',onclick:()=>{rec.rest=false;save();renderToday()}},'Actually, I\'ll train today'))));
+    root.append(el('div',{className:'card'},el('div',{className:'name'},'Rest day 🛌'),el('div',{className:'tgt'},'Your streak is safe.'),
+      el('div',{style:'margin-top:8px'},el('button',{className:'btn alt sm',onclick:()=>{rec.rest=false;save();renderToday()}},'Train today instead'))));
     root.append(el('div',{id:'painbox'}));return;
   }
   ex.forEach((e,i)=>{
@@ -239,12 +245,12 @@ function renderToday(){
   if(notice)root.append(el('div',{className:'card'},el('div',{className:'name'},notice)));
   if(n===ex.length&&!rec.askedPlus&&!S.cfg.auto&&S.list.some(it=>it.on&&it.prog>0&&!it.ramp)){
     const names=S.list.filter(it=>it.on&&it.prog>0&&!it.ramp).map(it=>it.name).join(', ');
-    root.append(el('div',{className:'card'},el('div',{className:'name'},'Did it feel comfortable?'),el('div',{className:'tgt'},'Move up '+names+' from tomorrow only if it felt OK.'),
+    root.append(el('div',{className:'card'},el('div',{className:'name'},'Comfortable?'),el('div',{className:'tgt'},'Move up '+names+' tomorrow?'),
       el('div',{className:'row',style:'margin-top:8px'},
         el('button',{className:'btn',onclick:()=>{const u=applyProg(rec,[],true);rec.askedPlus=1;notice=u.length?'Going up: '+u.join(', '):'';save();renderToday()}},'Yes, move up'),
         el('button',{className:'btn alt',onclick:()=>{rec.askedPlus=1;save();renderToday()}},'Stay the same'))));
   }
-  if(n<ex.length)root.append(el('div',{style:'text-align:center;margin:8px'},el('button',{className:'hurt',onclick:()=>{rec.rest=true;stopTimer();save();renderToday()}},'Not today — take a rest day')));
+  if(n<ex.length)root.append(el('div',{style:'text-align:center;margin:8px'},el('button',{className:'hurt',onclick:()=>{rec.rest=true;stopTimer();save();renderToday()}},'Rest day')));
   root.append(el('div',{id:'painbox'}));
 }
 
@@ -252,7 +258,7 @@ function renderToday(){
 const SWAPS={squats:'Try squats to a chair, going down only part-way, with your feet slightly wider.',wall:'Slide down only a little way (a shallower angle) and hold for a shorter time.',push:'Make it easier: push against a wall or a kitchen counter instead of the floor.',sit:'Try small crunches (lift just your shoulders) instead of full sit-ups.',rope:'Skip lower and softer, or march on the spot or step side-to-side instead.'};
 function showHelp(box,name,id){
   const g=el('div',{className:'card'},el('div',{className:'name'},'What to do now'),
-    el('div',{className:'tgt'},'Stop that exercise and rest. Mild muscle ache is normal; sharp, pinching or joint pain is not. If it is sharp, gets worse, or lasts more than a couple of days, get it checked by a doctor or physio before carrying on.'),
+    el('div',{className:'tgt'},'Mild ache is normal. Sharp or joint pain is not: if it lasts more than a couple of days, see a doctor or physio.'),
     el('div',{className:'tgt',style:'margin-top:6px'},'Easier option: '+(SWAPS[id]||'Do a gentler or shorter version, or skip it for a few days.')),
     el('div',{className:'row',style:'margin-top:8px;flex-wrap:wrap'},
       el('button',{className:'btn sm',onclick:()=>{const x=new Date();x.setDate(x.getDate()+7);S.paused[id]=iso(x);save();renderToday()}},'Skip this for 7 days'),
@@ -264,14 +270,14 @@ function openPain(name,id){
   const box=$('painbox');if(!box)return;box.replaceChildren();
   const ta=el('textarea',{rows:3,placeholder:'Where does it hurt, and what does it feel like?'});
   const msg=el('div',{className:'note'});
-  box.append(el('div',{className:'card'},el('div',{className:'name'},'Ouch — let\'s note it ('+name+')'),el('div',{className:'tgt'},'Stop that exercise. Save the note and the app will suggest what to do.'),ta,
+  box.append(el('div',{className:'card'},el('div',{className:'name'},'Ouch — let\'s note it ('+name+')'),el('div',{className:'tgt'},'Stop and rest. Save a note for suggestions.'),ta,
     el('div',{className:'row',style:'margin-top:8px'},
       el('button',{className:'btn',onclick:async()=>{
         const e={d:today(),ex:name,note:ta.value.trim()};dayRec(today()).askedPlus=1;S.pain.unshift(e);save();
         const text='Hi, '+name+' hurt today. '+(e.note||'')+' Can we change it?';
-        try{await navigator.clipboard.writeText(text);msg.textContent='Saved and copied if you want to share it.'}catch(x){msg.textContent='Saved.'}
+        try{await navigator.clipboard.writeText(text);msg.textContent='Saved.'}catch(x){msg.textContent='Saved.'}
         showHelp(box,name,id)
-      }},'Save & copy message'),
+      }},'Save'),
       el('button',{className:'btn alt',onclick:()=>box.replaceChildren()},'Cancel')),msg));
   box.scrollIntoView({behavior:'smooth'});
 }
@@ -284,17 +290,17 @@ function renderFood(){
   const d=today(),meals=S.meals[d]||[];
   const total=meals.reduce((a,m)=>a+m.kcal,0);
   root.append(el('div',{className:'card'},el('div',{className:'tgt'},'Today so far'),el('div',{className:'big'},total+' kcal'),
-    S.cfg.goal?el('div',{className:'tgt'},total<=S.cfg.goal?(S.cfg.goal-total)+' left of your '+S.cfg.goal+' goal':(total-S.cfg.goal)+' over your '+S.cfg.goal+' goal — that\'s okay, tomorrow is a new day'):el('div',{className:'tgt'},'Set a daily goal in Progress → Settings if you want one.')));
+    S.cfg.goal?el('div',{className:'tgt'},total<=S.cfg.goal?(S.cfg.goal-total)+' left of your '+S.cfg.goal+' goal':(total-S.cfg.goal)+' over your '+S.cfg.goal+' goal'):''));
   const q=el('input',{type:'text',placeholder:'Search: rice, chicken, tea…'}),chips=el('div',{className:'chips'});
   const draw=()=>{chips.replaceChildren();FOODS.filter(f=>f[0].toLowerCase().includes(q.value.trim().toLowerCase())).forEach(f=>chips.append(el('button',{onclick:()=>{(S.meals[d]=S.meals[d]||[]).push({name:f[0],kcal:f[1]});save();renderFood()}},f[0]+' · '+f[1])))};
   q.oninput=draw;draw();
-  root.append(el('div',{className:'card'},el('div',{className:'name'},'Tap to add 🍽️'),el('div',{className:'tgt'},'Typical portions. Tap twice for two.'),el('div',{style:'margin-top:8px'},q),chips));
+  root.append(el('div',{className:'card'},el('div',{className:'name'},'Tap to add 🍽️'),el('div',{style:'margin-top:8px'},q),chips));
   const mn=el('input',{type:'text',placeholder:'Meal name'}),mk=el('input',{type:'text',inputMode:'numeric',placeholder:'kcal',style:'width:90px'});
   root.append(el('div',{className:'card'},el('div',{className:'name'},'Add your own'),el('div',{className:'row',style:'margin-top:8px'},mn,mk,el('button',{className:'btn sm',onclick:()=>{const k=parseInt(mk.value,10);if(!mn.value.trim()||!(k>=0))return;(S.meals[d]=S.meals[d]||[]).push({name:mn.value.trim(),kcal:k});save();renderFood()}},'Add'))));
   const list=el('div',{className:'card'},el('div',{className:'name'},'Meals today'));
   if(!meals.length)list.append(el('div',{className:'tgt'},'Nothing logged yet.'));
   meals.forEach((m,i)=>list.append(el('div',{className:'meal'},el('span',{},m.name),el('span',{},m.kcal+' kcal ',el('button',{className:'hurt','aria-label':'Remove',onclick:()=>{meals.splice(i,1);save();renderFood()}},'✕')))));
-  root.append(list,el('div',{className:'note',style:'padding:0 6px'},'Estimates only — real portions and oils change the numbers. Use it as a guide, not a rule.'));
+  root.append(list,el('div',{className:'note',style:'padding:0 6px'},'Estimates only.'));
 }
 
 /* ---------- Routine editor ---------- */
@@ -304,7 +310,7 @@ let editing=null,draft=null;
 function newId(){return 'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
 function renderPlan(){
   const root=$('v-plan');root.replaceChildren();
-  root.append(el('div',{className:'card'},el('div',{className:'name'},'My routine ✏️'),el('div',{className:'tgt'},'Choose what you do each day, in this order. Change the numbers whenever you like.')));
+  root.append(el('div',{className:'card'},el('div',{className:'name'},'My routine ✏️'),el('div',{className:'tgt'},'Your daily activities, in order.')));
   S.list.forEach((it,i)=>{
     if(editing===it.id){root.append(planForm());return}
     const on=el('input',{type:'checkbox',checked:!!it.on,'aria-label':'Include '+it.name,onchange:()=>{it.on=on.checked;if(it.on&&it.ramp&&!it.ramp.from)it.ramp.from=today();save();renderPlan()}});
@@ -334,7 +340,7 @@ function planForm(){
   function draw(){
     box.replaceChildren();
     box.append(el('div',{className:'name'},isNew?'New activity':'Edit '+draft.name),field('Name',name),field('Type',type));
-    if(d.type==='reps'){box.append(field('Reps each set',numIn('n')),field('Sets (1 if just one go)',numIn('rs')),field('Move up by (0 = never)',numIn('prog')),el('div',{className:'note'},'"Move up" adds this many reps after 3 comfortable days, or when you say it felt OK.'))}
+    if(d.type==='reps'){box.append(field('Reps each set',numIn('n')),field('Sets (1 if just one go)',numIn('rs')),field('Move up by (0 = never)',numIn('prog')),el('div',{className:'note'},'Added after 3 comfortable days.'))}
     if(d.type==='sets'){box.append(field('Seconds per hold',numIn('secs')),field('Sets',numIn('sets')),field('Move up by seconds (0 = never)',numIn('prog')))}
     if(d.type==='time'){
       const mins=el('input',{type:'text',inputMode:'decimal',value:String(+(d.secs/60).toFixed(2)),style:'width:80px',oninput:()=>{const v=parseFloat(mins.value);if(v>0)d.secs=Math.round(v*60)}});
@@ -365,7 +371,7 @@ function planForm(){
     editing=null;draft=null;save();renderPlan();
   }
   function askDelete(){
-    box.replaceChildren(el('div',{className:'name'},'Delete '+d.name+'?'),el('div',{className:'tgt'},'Past days keep their ticks, but this activity leaves your routine.'),
+    box.replaceChildren(el('div',{className:'name'},'Delete '+d.name+'?'),el('div',{className:'tgt'},'Past days keep their ticks.'),
       el('div',{className:'row',style:'margin-top:8px'},el('button',{className:'btn',onclick:()=>{S.list=S.list.filter(x=>x.id!==d.id);editing=null;draft=null;save();renderPlan()}},'Delete it'),el('button',{className:'btn alt',onclick:draw},'Keep it')));
   }
   draw();return box;
@@ -374,44 +380,68 @@ function planForm(){
 /* ---------- Progress ---------- */
 function applySize(){document.body.style.zoom=(S.cfg.size||1)}
 applySize();
+let range=28;
+const fv=(it,v)=>it.type==='reps'?v+' reps':it.type==='sets'?v+'s':fmtSec(v);
+function series(it){
+  const keys=Object.keys(S.days).sort(),cut=range?iso(new Date(Date.now()-(range-1)*864e5)):'',out=[];
+  keys.forEach(k=>{if(k<cut)return;const q=S.days[k];if(!q||q.rest)return;
+    let v=q.v&&q.v[it.id];if(v==null&&it.type==='reps'){v=q.t&&q.t[it.id];if(v==null)v=q.reps}
+    if(v==null)return;out.push({k,v,done:!!(q.done&&q.done[it.id])})});
+  return out;
+}
+function chartSvg(pts){
+  const W=300,H=46,px=10,py=9,d0=new Date(pts[0].k),span=Math.max(1,(new Date(pts[pts.length-1].k)-d0)/864e5);
+  const vs=pts.map(p=>p.v),lo=Math.min(...vs),hi=Math.max(...vs);
+  const X=p=>px+((new Date(p.k)-d0)/864e5)/span*(W-2*px),Y=p=>hi===lo?H/2:H-py-(p.v-lo)/(hi-lo)*(H-2*py);
+  let path='';pts.forEach((p,i)=>{path+=i?'H'+X(p).toFixed(1)+'V'+Y(p).toFixed(1):'M'+X(p).toFixed(1)+' '+Y(p).toFixed(1)});
+  const dots=pts.map(p=>'<circle cx="'+X(p).toFixed(1)+'" cy="'+Y(p).toFixed(1)+'" r="3.5" fill="'+(p.done?'var(--accent)':'var(--card)')+'" stroke="'+(p.done?'var(--accent)':'var(--mute)')+'" stroke-width="1.5"/>').join('');
+  const md=k=>{const x=new Date(k);return x.getDate()+' '+x.toLocaleDateString(undefined,{month:'short'})};
+  return '<svg class="ch" viewBox="0 0 '+W+' '+(H+14)+'" role="img"><path d="'+path+'" fill="none" stroke="var(--accent)" stroke-width="2"/>'+dots+
+    '<text x="'+px+'" y="'+(H+11)+'" font-size="10" fill="var(--mute)">'+md(pts[0].k)+'</text><text x="'+(W-px)+'" y="'+(H+11)+'" font-size="10" text-anchor="end" fill="var(--mute)">'+md(pts[pts.length-1].k)+'</text></svg>';
+}
+function calSvg(){
+  const days=[],t=new Date();for(let i=6;i>=0;i--){const x=new Date(t);x.setDate(t.getDate()-i);const k=iso(x);days.push({l:DAYS[x.getDay()][0],v:(S.meals[k]||[]).reduce((a,m)=>a+m.kcal,0)})}
+  const g=S.cfg.goal||0,mx=Math.max(g,...days.map(d=>d.v),1),W=300,H=44;
+  let o='<svg class="ch" viewBox="0 0 '+W+' '+(H+16)+'" role="img">';
+  days.forEach((d,i)=>{const h=d.v/mx*H,x=10+i*41;o+='<rect x="'+x+'" y="'+(H-h)+'" width="26" height="'+h+'" rx="4" fill="var(--accent)" opacity="'+(d.v?1:.15)+'"/><text x="'+(x+13)+'" y="'+(H+12)+'" font-size="10" text-anchor="middle" fill="var(--mute)">'+d.l+'</text>'});
+  if(g)o+='<line x1="0" x2="'+W+'" y1="'+(H-g/mx*H)+'" y2="'+(H-g/mx*H)+'" stroke="var(--mute)" stroke-dasharray="4 3"/>';
+  const logged=days.filter(d=>d.v);return{svg:o+'</svg>',avg:logged.length?Math.round(logged.reduce((a,d)=>a+d.v,0)/logged.length):0};
+}
 function renderMe(){
   const root=$('v-me');root.replaceChildren();
-  const wk=el('div',{className:'week'});
-  const t=new Date();
+  const xp=totalXP(),lv=lvlFor(xp);
+  root.append(el('div',{className:'card stats'},
+    el('div',{},el('b',{},String(streak())),el('span',{},'day streak')),el('div',{},el('b',{},String(totalDone())),el('span',{},'days done')),el('div',{},el('b',{},String(lv)),el('span',{},'level'))));
+  const wk=el('div',{className:'week'}),t=new Date();
   for(let i=6;i>=0;i--){const x=new Date(t);x.setDate(t.getDate()-i);const k=iso(x);
     wk.append(el('div',{className:'day'},DAYS[x.getDay()],el('div',{className:'dot'+(isComplete(k)?' y':i===0||isRest(k)?' p':'')},isComplete(k)?'✓':isRest(k)?'z':'')))}
-  root.append(el('div',{className:'card'},el('div',{className:'name'},'Last 7 days'),wk));
-  const n=totalDone();
-  const cal=el('div',{className:'card'},el('div',{className:'name'},'Calories, last 7 days'));
-  for(let i=0;i<7;i++){const x=new Date();x.setDate(x.getDate()-i);const k=iso(x),t=(S.meals[k]||[]).reduce((a,m)=>a+m.kcal,0);
-    cal.append(el('div',{className:'meal tgt'},el('span',{},i===0?'Today':DAYS[x.getDay()]+' '+x.getDate()),el('span',{},t?t+' kcal':'—')))}
-  root.append(cal);
-  root.append(el('div',{className:'card'},el('div',{className:'row'},
-    el('div',{className:'grow'},el('div',{className:'tgt'},'Days completed'),el('div',{className:'big'},String(n))),
-    el('div',{className:'grow'},el('div',{className:'tgt'},'Current streak'),el('div',{className:'big'},String(streak()))))));
-  root.append(el('div',{className:'card'},el('div',{className:'name'},'Where you are now'),
-    el('div',{className:'tgt'},S.list.filter(it=>it.on).map(it=>it.name+': '+summ(it)).join(' · ')||'No activities yet')));
-  root.append(el('div',{className:'card'},el('div',{className:'name'},n>=21||streak()>=14?'You\'ve been consistent! 💪':'Keep going'),
-    el('div',{className:'tgt'},n>=21||streak()>=14?'Time to level up: raise your targets in the Routine tab.':'Keep ticking days off. After about 3 weeks you can raise your own targets in the Routine tab.')));
-  const pc=el('div',{className:'card'},el('div',{className:'name'},'Things that hurt'));
-  if(!S.pain.length)pc.append(el('div',{className:'tgt'},'Nothing noted. Good!'));
-  S.pain.slice(0,10).forEach(p=>pc.append(el('div',{className:'meal'},el('span',{},p.ex+(p.note?' — '+p.note:'')),el('span',{className:'tgt'},p.d))));
-  root.append(pc);
+  root.append(el('div',{className:'card'},wk));
+  const rg=el('div',{className:'chips',style:'max-height:none;margin:0 0 4px'});
+  [['4 weeks',28],['12 weeks',84],['All',0]].forEach(o=>rg.append(el('button',{className:range===o[1]?'on':'',onclick:()=>{range=o[1];renderMe()}},o[0])));
+  root.append(rg);
+  S.list.forEach(it=>{
+    const pts=series(it);if(!pts.length&&!it.on)return;
+    const c=el('div',{className:'card'}),last=pts[pts.length-1],first=pts[0],did=pts.filter(p=>p.done).length;
+    c.append(el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name'},it.name),el('div',{className:'tgt'},pts.length?did+' of '+pts.length+' days':'No data yet')),
+      last?el('div',{style:'text-align:right'},el('div',{className:'name',style:'color:var(--accent)'},fv(it,last.v)),el('div',{className:'tgt'},last.v===first.v?'steady':(last.v>first.v?'+':'−')+fv(it,Math.abs(last.v-first.v)).replace(/ reps$/,''))):''));
+    if(pts.length>1){const h=el('div');h.innerHTML=chartSvg(pts);c.append(h)}
+    root.append(c);
+  });
+  const cal=calSvg(),cc=el('div',{className:'card'},el('div',{className:'row'},el('div',{className:'name grow'},'Calories'),el('div',{className:'tgt'},cal.avg?'avg '+cal.avg+'/day':'nothing logged')));
+  const ch=el('div');ch.innerHTML=cal.svg;cc.append(ch);root.append(cc);
+  if(S.pain.length){const pc=el('div',{className:'card'},el('div',{className:'name'},'⚠ Things that hurt'));
+    S.pain.slice(0,5).forEach(p=>pc.append(el('div',{className:'meal'},el('span',{},p.ex+(p.note?' — '+p.note:'')),el('span',{className:'tgt'},p.d.slice(5)))));root.append(pc)}
   const c=S.cfg;
-  const goalIn=el('input',{type:'text',inputMode:'numeric',value:String(c.goal||''),placeholder:'off',style:'width:80px',onchange:()=>{const v=parseInt(goalIn.value,10);c.goal=v>=800&&v<=6000?v:0;goalIn.value=c.goal||'';save()}});
+  const goalIn=el('input',{type:'text',inputMode:'numeric',value:String(c.goal||''),placeholder:'off',style:'width:80px',onchange:()=>{const v=parseInt(goalIn.value,10);c.goal=v>=800&&v<=6000?v:0;goalIn.value=c.goal||'';save();renderMe()}});
   const sz=el('select',{style:'width:120px',onchange:()=>{c.size=parseFloat(sz.value);save();applySize()}},...[['Small',.9],['Normal',1],['Large',1.15],['Extra large',1.3]].map(o=>el('option',{value:String(o[1]),selected:(c.size||1)===o[1]},o[0])));
   const auto=el('input',{type:'checkbox',checked:c.auto,onchange:()=>{c.auto=auto.checked;save()}});
-  const sc=el('div',{className:'card'},el('div',{className:'name'},'Settings'),
-    el('div',{className:'meal'},el('span',{},'Daily calorie goal (optional)'),goalIn),
-    el('div',{className:'meal'},el('span',{},'Text size'),sz),
-    el('label',{className:'meal'},el('span',{},'Move up automatically after 3 comfortable days'),auto),
-    '');
-  root.append(sc);
-  const bk=el('textarea',{rows:3,placeholder:'Backup code appears here'}),bm=el('div',{className:'note'});
-  root.append(el('div',{className:'card'},el('div',{className:'name'},'Backup / move to another phone'),
+  root.append(el('div',{className:'card'},el('div',{className:'name'},'Settings'),
+    el('div',{className:'meal'},el('span',{},'Daily calorie goal'),goalIn),el('div',{className:'meal'},el('span',{},'Text size'),sz),el('label',{className:'meal'},el('span',{},'Move up automatically'),auto)));
+  const bk=el('textarea',{rows:3,placeholder:'Backup code'}),bm=el('div',{className:'note'});
+  root.append(el('div',{className:'card'},el('details',{},el('summary',{},'Backup & restore'),
     el('div',{className:'row',style:'margin:8px 0'},
-      el('button',{className:'btn sm',onclick:()=>{bk.value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));bk.select();bm.textContent='Copy this code and keep it safe.'}},'Make backup code'),
-      el('button',{className:'btn sm alt',onclick:()=>{try{S=Object.assign(S,JSON.parse(decodeURIComponent(escape(atob(bk.value.trim())))));migrate();save();bm.textContent='Restored.';renderMe()}catch(e){bm.textContent='That code did not work.'}}},'Restore from code')),bk,bm));
+      el('button',{className:'btn sm',onclick:()=>{bk.value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));bk.select();bm.textContent='Copy and keep it safe.'}},'Make code'),
+      el('button',{className:'btn sm alt',onclick:()=>{try{S=Object.assign(S,JSON.parse(decodeURIComponent(escape(atob(bk.value.trim())))));migrate();save();bm.textContent='Restored.';renderMe()}catch(e){bm.textContent='That code did not work.'}}},'Restore')),bk,bm)));
 }
 
 /* ---------- nav ---------- */
