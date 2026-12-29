@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d6537a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Routine">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>My Daily Routine</title>
+<style>
+:root{--bg:#fdf6f0;--card:#fff;--ink:#3a2f35;--mute:#8a7a82;--accent:#d6537a;--accent2:#f6d5df;--ok:#3f9d6b;--warn:#d9822b;--line:#efe3e0}
+@media(prefers-color-scheme:dark){:root{--bg:#1f1a1d;--card:#2b2428;--ink:#f3e9ee;--mute:#b3a2ab;--accent:#f07aa0;--accent2:#4a2f3a;--line:#3d3237}.chk,textarea,input[type=text],select,nav{background:var(--card)}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:84px}
+header{padding:calc(20px + env(safe-area-inset-top)) 18px 8px}
+.hud{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--mute)}
+.hud b{color:var(--accent);font-size:15px}
+.hud .xp{flex:1;height:8px;background:var(--line);border-radius:6px;overflow:hidden}
+.hud .xp i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.burst{position:fixed;z-index:50;pointer-events:none;font-size:22px;animation:burst 1s ease-out forwards}
+@keyframes burst{to{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0}}
+.face{font-size:30px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;max-height:260px;overflow:auto;margin-top:8px}
+.chips button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:6px 12px;font-size:14px;cursor:pointer}
+h1{font-size:22px;margin:0}
+.sub{color:var(--mute);font-size:14px;margin-top:2px}
+main{padding:8px 14px;max-width:560px;margin:0 auto}
+.card{background:var(--card);border-radius:16px;padding:14px;margin:10px 0;box-shadow:0 1px 4px #0001}
+.row{display:flex;align-items:center;gap:12px}
+.grow{flex:1;min-width:0}
+.step{width:30px;height:30px;border-radius:50%;background:var(--accent2);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:14px;flex:none}
+.name{font-weight:650}
+.tgt{color:var(--mute);font-size:14px}
+.chk{width:34px;height:34px;border-radius:10px;border:2px solid var(--line);background:#fff;font-size:20px;cursor:pointer;flex:none;color:#fff}
+.done .chk{background:var(--ok);border-color:var(--ok)}
+.done .name{text-decoration:line-through;color:var(--mute)}
+button{font:inherit}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:10px 14px;cursor:pointer;font-weight:600}
+.btn.alt{background:var(--accent2);color:var(--accent)}
+.btn.sm{padding:6px 10px;font-size:13px;border-radius:9px}
+.hurt{background:none;border:0;color:var(--warn);font-size:13px;cursor:pointer;padding:4px 0}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+body{-webkit-text-size-adjust:100%;touch-action:manipulation}
+nav button{flex:1;padding:12px 4px;border:0;background:none;color:var(--mute);font-size:13px;cursor:pointer}
+nav button.on{color:var(--accent);font-weight:700}
+nav span{display:block;font-size:20px}
+.week{display:flex;gap:6px;justify-content:space-between}
+.day{flex:1;text-align:center;font-size:12px;color:var(--mute)}
+.dot{width:100%;aspect-ratio:1;max-width:36px;margin:4px auto 0;border-radius:50%;background:var(--line);display:grid;place-items:center;color:#fff;font-size:14px}
+.dot.y{background:var(--ok)}.dot.p{background:var(--accent2);color:var(--accent)}
+.timer{text-align:center;padding:10px 0}
+.timer b{font-size:46px;font-variant-numeric:tabular-nums;display:block}
+textarea,input[type=text],select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.note{font-size:13px;color:var(--mute)}
+.pill{display:inline-block;background:var(--accent2);color:var(--accent);border-radius:20px;padding:3px 10px;font-size:13px;font-weight:600}
+.meal{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.hide{display:none}
+img.prev{max-width:100%;max-height:200px;border-radius:12px;margin-top:8px}
+.big{font-size:34px;font-weight:800;color:var(--accent)}
+</style>
+</head>
+<body>
+<header><h1 id="hello">My Daily Routine</h1><div class="sub" id="dateline"></div>
+<div class="hud"><b id="lvl">Lv 1</b><div class="xp"><i id="xpfill"></i></div><span id="xptxt"></span></div></header>
+<main>
+ <section id="v-today"></section>
+ <section id="v-food" class="hide"></section>
+ <section id="v-me" class="hide"></section>
+</main>
+<nav>
+ <button data-v="today" class="on"><span>🌸</span>Today</button>
+ <button data-v="food"><span>🍽️</span>Food</button>
+ <button data-v="me"><span>📈</span>Progress</button>
+</nav>
+
+<script>
+const KEY='zainab-routine-v1';
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+let S={base:20,days:{},ropeStart:null,pain:[],meals:{}};
+try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+S.cfg=Object.assign({step:5,wallSecs:30,wallSets:3,ropeStep:30,auto:true},S.cfg||{});S.paused=S.paused||{};
+let notice='';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const iso=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
+const today=()=>iso(new Date());
+const $=id=>document.getElementById(id);
+const el=(t,props={},...kids)=>{const e=document.createElement(t);Object.assign(e,props);kids.flat().forEach(k=>e.append(k));return e};
+const fmtSec=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+
+function ropeSeconds(){
+  if(!S.ropeStart)return 0;
+  const wk=Math.floor((new Date(today())-new Date(S.ropeStart))/(7*864e5));
+  return Math.min(600,60+S.cfg.ropeStep*Math.max(0,wk));
+}
+function dayRec(d){
+  if(!S.days[d])S.days[d]={reps:S.base,done:{}};
+  return S.days[d];
+}
+function autoProgress(d,rec){
+  if(!S.cfg.auto||rec.askedPlus||!exercises(rec).every(e=>rec.done[e.id]))return;
+  let ok=true;const x=new Date(d);
+  for(let i=1;i<=2;i++){x.setDate(x.getDate()-1);const k=iso(x),q=S.days[k];
+    if(!q||q.reps!==rec.reps||!exercises(q).every(e=>q.done[e.id])||S.pain.some(p=>p.d===k))ok=false}
+  if(S.pain.some(p=>p.d===d))ok=false;
+  rec.askedPlus=1;
+  if(ok){S.base=rec.reps+S.cfg.step;notice='3 comfortable days in a row — squats, push-ups and sit-ups go up to '+S.base+' tomorrow. 🎉'}
+}
+function exercises(rec){
+  const r=rec.reps;
+  const list=[
+    {id:'squats',name:'Squats',tgt:r+' reps'},
+    {id:'wall',name:'Wall sits',tgt:S.cfg.wallSecs+' seconds × '+S.cfg.wallSets,timer:S.cfg.wallSecs,sets:S.cfg.wallSets},
+    {id:'push',name:'Assisted push-ups',tgt:r+' reps'},
+    {id:'sit',name:'Sit-ups',tgt:r+' reps'}
+  ];
+  if(S.ropeStart)list.push({id:'rope',name:'Skipping rope',tgt:fmtSec(ropeSeconds())+' total',timer:ropeSeconds(),sets:1});
+  return list.filter(e=>!(S.paused[e.id]&&S.paused[e.id]>=today()));
+}
+const isComplete=d=>{const rec=S.days[d];if(!rec||rec.rest)return false;return exercises(rec).every(e=>rec.done[e.id])};
+const isRest=d=>!!(S.days[d]&&S.days[d].rest);
+function streak(){let n=0,d=new Date();for(let i=0;i<400;i++){const k=iso(d);if(isComplete(k))n++;else if(isRest(k)||(i===0))void 0;else break;d.setDate(d.getDate()-1)}return n}
+const dayXP=k=>{const q=S.days[k];if(!q||q.rest)return 0;const ex=exercises(q);const n=ex.filter(e=>q.done[e.id]).length;return n*10+(n===ex.length&&n?25:0)};
+const totalXP=()=>Object.keys(S.days).reduce((a,k)=>a+dayXP(k),0);
+const lvlFor=xp=>Math.floor(Math.sqrt(xp/60))+1,xpAt=l=>(l-1)*(l-1)*60;
+let lastLevel=null;
+function renderHUD(){const xp=totalXP(),l=lvlFor(xp),a=xpAt(l),b=xpAt(l+1);
+  $('lvl').textContent='Lv '+l;$('xpfill').style.width=((xp-a)/(b-a)*100)+'%';$('xptxt').textContent=(b-xp)+' XP to Lv '+(l+1);
+  if(lastLevel!==null&&l>lastLevel){burst(innerWidth/2,90);notice='🎉 Level up! You\'re Lv '+l}
+  lastLevel=l}
+function burst(x,y){
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const em=['⭐','✨','🎉','🔥','💛'];
+  for(let i=0;i<16;i++){const p=document.createElement('span');p.className='burst';p.textContent=em[i%em.length];
+    const a=Math.random()*Math.PI*2,rr=60+Math.random()*110;
+    p.style.cssText='left:'+x+'px;top:'+y+'px;--dx:'+Math.cos(a)*rr+'px;--dy:'+(Math.sin(a)*rr-40)+'px;--rot:'+((Math.random()-.5)*240)+'deg';
+    document.body.appendChild(p);setTimeout(()=>p.remove(),1100)}}
+const FACES=[[0,['🌱','🐣','🚀','🎬'],'Fresh start. Every tick counts from here.'],[1,['😴','🫠','🥱','🐢'],'Slow going so far. One exercise today turns it round.'],[30,['😐','🙃','🤔','💪'],'Getting there. Keep stacking days.'],[55,['🙂','😊','👍','🌤️'],'Solid week so far.'],[75,['😄','😎','🤩','💫'],'Great week. Keep it rolling.'],[90,['🔥','🏆','👑','🚀'],'On fire. A standout week!']];
+function faceNow(){let due=0,hit=0;const first=Object.keys(S.days).sort()[0]||today();const t=new Date();for(let i=0;i<7;i++){const x=new Date(t);x.setDate(t.getDate()-i);const k=iso(x);if(isRest(k)||(i===0&&!isComplete(k))||k<first)continue;due++;if(isComplete(k))hit++}
+  if(!hit&&!Object.keys(S.days).some(isComplete))return[FACES[0][1][0],FACES[0][2]];
+  const pc=due?hit/due*100:0;const tier=[...FACES].reverse().find(f=>f[0]>0&&pc>=f[0])||FACES[1];
+  return[tier[1][t.getDate()%tier[1].length],tier[2]+' ('+Math.round(pc)+'% of the last 7 days)']}
+const totalDone=()=>Object.keys(S.days).filter(isComplete).length;
+
+/* ---------- timer ---------- */
+let T=null;
+function startTimer(label,secs,sets,onDone){
+  stopTimer();
+  T={label,secs,sets,set:1,left:secs,onDone,h:setInterval(tick,1000)};try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>{T&&(T.wl=w)}).catch(()=>{})}catch(e){}renderToday();
+}
+function stopTimer(){if(T){clearInterval(T.h);try{T.wl&&T.wl.release()}catch(e){}T=null}}
+function tick(){
+  if(!T)return;T.left--;
+  if(T.left<=0){
+    beep();
+    if(T.set<T.sets){T.set++;T.left=T.secs}
+    else{const f=T.onDone;stopTimer();f();return}
+  }
+  const b=document.getElementById('tbig');if(b){b.textContent=fmtSec(T.left);document.getElementById('tset').textContent='Set '+T.set+' of '+T.sets}
+}
+function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator();o.connect(c.destination);o.frequency.value=880;o.start();setTimeout(()=>{o.stop();c.close()},350)}catch(e){}}
+
+/* ---------- Today ---------- */
+function renderToday(){
+  const root=$('v-today');root.replaceChildren();renderHUD();
+  const d=today(),rec=dayRec(d),ex=exercises(rec);
+  const n=ex.filter(e=>rec.done[e.id]).length;
+  root.append(el('div',{className:'card'},
+    el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name'},n===ex.length?'All done today — well done! 🎉':n+' of '+ex.length+' done'),el('div',{className:'tgt'},faceNow()[1])),el('span',{className:'face'},faceNow()[0]),el('span',{className:'pill'},'🔥 '+streak()+' day streak')),
+    el('div',{className:'bar'},el('i',{style:'width:'+(100*n/ex.length)+'%'}))));
+  if(T){
+    root.append(el('div',{className:'card timer'},el('div',{className:'tgt'},T.label),el('b',{id:'tbig'},fmtSec(T.left)),el('div',{id:'tset',className:'tgt'},'Set '+T.set+' of '+T.sets),
+      el('button',{className:'btn alt',onclick:()=>{stopTimer();renderToday()}},'Stop')));
+  }
+  if(rec.rest){
+    root.append(el('div',{className:'card'},el('div',{className:'name'},'Rest day 🛌'),el('div',{className:'tgt'},'Resting is part of getting stronger. Your streak is safe.'),
+      el('div',{style:'margin-top:8px'},el('button',{className:'btn alt sm',onclick:()=>{rec.rest=false;save();renderToday()}},'Actually, I\'ll train today'))));
+    root.append(el('div',{id:'painbox'}));return;
+  }
+  ex.forEach((e,i)=>{
+    const done=!!rec.done[e.id];
+    const row=el('div',{className:'card row'+(done?' done':'')},
+      el('div',{className:'step'},String(i+1)),
+      el('div',{className:'grow'},el('div',{className:'name'},e.name),el('div',{className:'tgt'},e.tgt),
+        el('div',{},
+          e.timer&&!done?el('button',{className:'btn sm',onclick:()=>startTimer(e.name,e.timer,e.sets,()=>{rec.done[e.id]=true;save();renderToday()})},'▶ Start timer'):'',
+          ' ',el('button',{className:'hurt',onclick:()=>openPain(e.name,e.id)},'⚠ This hurts'))),
+      el('button',{className:'chk','aria-label':'Mark '+e.name+(done?' not done':' done'),onclick:()=>{rec.done[e.id]=!rec.done[e.id];autoProgress(d,rec);save();renderToday()}},'✓'));
+    root.append(row);
+  });
+  if(!S.ropeStart)root.append(el('div',{className:'card'},el('div',{className:'name'},'Got a skipping rope? 🪢'),el('div',{className:'tgt'},'Starts at 1 minute, then +30 seconds each week until you reach 10 minutes.'),
+    el('div',{style:'margin-top:8px'},el('button',{className:'btn',onclick:()=>{S.ropeStart=today();save();renderToday()}},'I have my rope — start today'))));
+  else if(ropeSeconds()<600)root.append(el('div',{className:'note',style:'padding:0 6px'},'Skipping goes up by 30 seconds each week (10 mins is the goal).'));
+  if(notice)root.append(el('div',{className:'card'},el('div',{className:'name'},notice)));
+  if(n===ex.length&&!rec.askedPlus&&!S.cfg.auto){
+    root.append(el('div',{className:'card'},el('div',{className:'name'},'Did it feel comfortable?'),el('div',{className:'tgt'},'Squats, push-ups and sit-ups are '+rec.reps+' now. Add '+S.cfg.step+' more from tomorrow only if it felt OK.'),
+      el('div',{className:'row',style:'margin-top:8px'},
+        el('button',{className:'btn',onclick:()=>{S.base=rec.reps+S.cfg.step;rec.askedPlus=1;save();renderToday()}},'Yes, add '+S.cfg.step),
+        el('button',{className:'btn alt',onclick:()=>{S.base=rec.reps;rec.askedPlus=1;save();renderToday()}},'Stay the same'))));
+  }
+  if(n<ex.length)root.append(el('div',{style:'text-align:center;margin:8px'},el('button',{className:'hurt',onclick:()=>{rec.rest=true;stopTimer();save();renderToday()}},'Not today — take a rest day')));
+  root.append(el('div',{id:'painbox'}));
+}
+
+/* ---------- Pain ---------- */
+const SWAPS={squats:'Try squats to a chair, going down only part-way, with your feet slightly wider.',wall:'Slide down only a little way (a shallower angle) and hold for a shorter time.',push:'Make it easier: push against a wall or a kitchen counter instead of the floor.',sit:'Try small crunches (lift just your shoulders) instead of full sit-ups.',rope:'Skip lower and softer, or march on the spot or step side-to-side instead.'};
+function showHelp(box,name,id){
+  const g=el('div',{className:'card'},el('div',{className:'name'},'What to do now'),
+    el('div',{className:'tgt'},'Stop that exercise and rest. Mild muscle ache is normal; sharp, pinching or joint pain is not. If it is sharp, gets worse, or lasts more than a couple of days, get it checked by a doctor or physio before carrying on.'),
+    el('div',{className:'tgt',style:'margin-top:6px'},'Easier option: '+(SWAPS[id]||'')),
+    el('div',{className:'row',style:'margin-top:8px;flex-wrap:wrap'},
+      el('button',{className:'btn sm',onclick:()=>{const x=new Date();x.setDate(x.getDate()+7);S.paused[id]=iso(x);save();renderToday()}},'Skip this for 7 days'),
+      el('button',{className:'btn sm alt',onclick:()=>{S.base=Math.max(5,S.base-S.cfg.step);dayRec(today()).reps=S.base;save();renderToday()}},'Lower reps by '+S.cfg.step)));
+  box.append(g);
+}
+function openPain(name,id){
+  const box=$('painbox');if(!box)return;box.replaceChildren();
+  const ta=el('textarea',{rows:3,placeholder:'Where does it hurt, and what does it feel like?'});
+  const msg=el('div',{className:'note'});
+  box.append(el('div',{className:'card'},el('div',{className:'name'},'Ouch — let\'s note it ('+name+')'),el('div',{className:'tgt'},'Stop that exercise. Save the note and the app will suggest what to do.'),ta,
+    el('div',{className:'row',style:'margin-top:8px'},
+      el('button',{className:'btn',onclick:async()=>{
+        const e={d:today(),ex:name,note:ta.value.trim()};dayRec(today()).askedPlus=1;S.pain.unshift(e);save();
+        const text='Hi, '+name+' hurt today. '+(e.note||'')+' Can we change it?';
+        try{await navigator.clipboard.writeText(text);msg.textContent='Saved and copied if you want to share it.'}catch(x){msg.textContent='Saved.'}
+        showHelp(box,name,id)
+      }},'Save & copy message'),
+      el('button',{className:'btn alt',onclick:()=>box.replaceChildren()},'Cancel')),msg));
+  box.scrollIntoView({behavior:'smooth'});
+}
+
+/* ---------- Food ---------- */
+// Rough calories for a typical portion. Estimates only.
+const FOODS=[["Roti / chapati (1)",100],["Paratha (1)",260],["Naan (1)",260],["White rice (1 cup cooked)",205],["Brown rice (1 cup cooked)",215],["Biryani (1 plate)",500],["Dal (1 bowl)",180],["Chana masala (1 bowl)",260],["Chicken curry (1 bowl)",300],["Lamb curry (1 bowl)",380],["Vegetable curry (1 bowl)",160],["Saag / spinach (1 bowl)",150],["Samosa (1)",260],["Pakora (3)",250],["Chapli kebab (1)",230],["Seekh kebab (1)",150],["Grilled chicken breast",165],["Egg, boiled (1)",78],["Omelette (2 eggs)",190],["Fried egg (1)",95],["Toast with butter (1 slice)",110],["Porridge (1 bowl, water)",160],["Cereal with milk (1 bowl)",250],["Yoghurt, plain (1 pot)",100],["Milk (1 glass)",120],["Chai with milk and sugar",70],["Tea with milk (no sugar)",30],["Banana",105],["Apple",95],["Orange",65],["Dates (3)",200],["Handful of nuts",170],["Biscuit (1)",50],["Chocolate bar",230],["Crisps (small bag)",130],["Pizza slice",285],["Burger",500],["Chips (medium portion)",365],["Sandwich",300],["Salad (no dressing)",60],["Soup (1 bowl)",150],["Fizzy drink (can)",140],["Fruit juice (glass)",110],["Water / black tea / black coffee",0]];
+function renderFood(){
+  const root=$('v-food');root.replaceChildren();
+  const d=today(),meals=S.meals[d]||[];
+  const total=meals.reduce((a,m)=>a+m.kcal,0);
+  root.append(el('div',{className:'card'},el('div',{className:'tgt'},'Today so far'),el('div',{className:'big'},total+' kcal'),
+    S.cfg.goal?el('div',{className:'tgt'},total<=S.cfg.goal?(S.cfg.goal-total)+' left of your '+S.cfg.goal+' goal':(total-S.cfg.goal)+' over your '+S.cfg.goal+' goal — that\'s okay, tomorrow is a new day'):el('div',{className:'tgt'},'Set a daily goal in Progress → My plan if you want one.')));
+  const q=el('input',{type:'text',placeholder:'Search: rice, chicken, tea…'}),chips=el('div',{className:'chips'});
+  const draw=()=>{chips.replaceChildren();FOODS.filter(f=>f[0].toLowerCase().includes(q.value.trim().toLowerCase())).forEach(f=>chips.append(el('button',{onclick:()=>{(S.meals[d]=S.meals[d]||[]).push({name:f[0],kcal:f[1]});save();renderFood()}},f[0]+' · '+f[1])))};
+  q.oninput=draw;draw();
+  root.append(el('div',{className:'card'},el('div',{className:'name'},'Tap to add 🍽️'),el('div',{className:'tgt'},'Typical portions. Tap twice for two.'),el('div',{style:'margin-top:8px'},q),chips));
+  const mn=el('input',{type:'text',placeholder:'Meal name'}),mk=el('input',{type:'text',inputMode:'numeric',placeholder:'kcal',style:'width:90px'});
+  root.append(el('div',{className:'card'},el('div',{className:'name'},'Add your own'),el('div',{className:'row',style:'margin-top:8px'},mn,mk,el('button',{className:'btn sm',onclick:()=>{const k=parseInt(mk.value,10);if(!mn.value.trim()||!(k>=0))return;(S.meals[d]=S.meals[d]||[]).push({name:mn.value.trim(),kcal:k});save();renderFood()}},'Add'))));
+  const list=el('div',{className:'card'},el('div',{className:'name'},'Meals today'));
+  if(!meals.length)list.append(el('div',{className:'tgt'},'Nothing logged yet.'));
+  meals.forEach((m,i)=>list.append(el('div',{className:'meal'},el('span',{},m.name),el('span',{},m.kcal+' kcal ',el('button',{className:'hurt','aria-label':'Remove',onclick:()=>{meals.splice(i,1);save();renderFood()}},'✕')))));
+  root.append(list,el('div',{className:'note',style:'padding:0 6px'},'Estimates only — real portions and oils change the numbers. Use it as a guide, not a rule.'));
+}
+
+/* ---------- Progress ---------- */
+function applySize(){document.body.style.zoom=(S.cfg.size||1)}
+applySize();
+function renderMe(){
+  const root=$('v-me');root.replaceChildren();
+  const wk=el('div',{className:'week'});
+  const t=new Date();
+  for(let i=6;i>=0;i--){const x=new Date(t);x.setDate(t.getDate()-i);const k=iso(x);
+    wk.append(el('div',{className:'day'},DAYS[x.getDay()],el('div',{className:'dot'+(isComplete(k)?' y':i===0||isRest(k)?' p':'')},isComplete(k)?'✓':isRest(k)?'z':'')))}
+  root.append(el('div',{className:'card'},el('div',{className:'name'},'Last 7 days'),wk));
+  const n=totalDone();
+  const cal=el('div',{className:'card'},el('div',{className:'name'},'Calories, last 7 days'));
+  for(let i=0;i<7;i++){const x=new Date();x.setDate(x.getDate()-i);const k=iso(x),t=(S.meals[k]||[]).reduce((a,m)=>a+m.kcal,0);
+    cal.append(el('div',{className:'meal tgt'},el('span',{},i===0?'Today':DAYS[x.getDay()]+' '+x.getDate()),el('span',{},t?t+' kcal':'—')))}
+  root.append(cal);
+  root.append(el('div',{className:'card'},el('div',{className:'row'},
+    el('div',{className:'grow'},el('div',{className:'tgt'},'Days completed'),el('div',{className:'big'},String(n))),
+    el('div',{className:'grow'},el('div',{className:'tgt'},'Current streak'),el('div',{className:'big'},String(streak()))))));
+  root.append(el('div',{className:'card'},el('div',{className:'name'},'Where you are now'),
+    el('div',{className:'tgt'},'Squats / push-ups / sit-ups: '+S.base+' each. Wall sits: 30s × 3. Skipping: '+(S.ropeStart?fmtSec(ropeSeconds())+' (goal 10:00)':'not started yet'))));
+  root.append(el('div',{className:'card'},el('div',{className:'name'},n>=21||streak()>=14?'You\'ve been consistent! 💪':'Keep going'),
+    el('div',{className:'tgt'},n>=21||streak()>=14?'Time to level up: raise your targets in My plan below.':'Keep ticking days off. After about 3 weeks you can raise your own targets in My plan below.')));
+  const pc=el('div',{className:'card'},el('div',{className:'name'},'Things that hurt'));
+  if(!S.pain.length)pc.append(el('div',{className:'tgt'},'Nothing noted. Good!'));
+  S.pain.slice(0,10).forEach(p=>pc.append(el('div',{className:'meal'},el('span',{},p.ex+(p.note?' — '+p.note:'')),el('span',{className:'tgt'},p.d))));
+  root.append(pc);
+  const c=S.cfg,num=(label,key,min,max)=>{const i=el('input',{type:'text',inputMode:'numeric',value:String(c[key]),style:'width:80px',onchange:()=>{const v=parseInt(i.value,10);if(v>=min&&v<=max){c[key]=v;save()}else i.value=c[key]}});return el('div',{className:'meal'},el('span',{},label),i)};
+  const goalIn=el('input',{type:'text',inputMode:'numeric',value:String(c.goal||''),placeholder:'off',style:'width:80px',onchange:()=>{const v=parseInt(goalIn.value,10);c.goal=v>=800&&v<=6000?v:0;goalIn.value=c.goal||'';save()}});
+  const sz=el('select',{style:'width:120px',onchange:()=>{c.size=parseFloat(sz.value);save();applySize()}},...[['Small',.9],['Normal',1],['Large',1.15],['Extra large',1.3]].map(o=>el('option',{value:String(o[1]),selected:(c.size||1)===o[1]},o[0])));
+  const auto=el('input',{type:'checkbox',checked:c.auto,onchange:()=>{c.auto=auto.checked;save()}});
+  const sc=el('div',{className:'card'},el('div',{className:'name'},'My plan (change anything)'),
+    el('div',{className:'meal'},el('span',{},'Squats / push-ups / sit-ups now'),(()=>{const i=el('input',{type:'text',inputMode:'numeric',value:String(S.base),style:'width:80px',onchange:()=>{const v=parseInt(i.value,10);if(v>=1&&v<=200){S.base=v;dayRec(today()).reps=v;save()}else i.value=S.base}});return i})()),
+    num('Add this many when ready','step',1,20),num('Wall sit seconds','wallSecs',10,180),num('Wall sit sets','wallSets',1,6),num('Skipping: add seconds each week','ropeStep',5,120),
+    el('div',{className:'meal'},el('span',{},'Daily calorie goal (optional)'),goalIn),
+    el('div',{className:'meal'},el('span',{},'Text size'),sz),
+    el('label',{className:'meal'},el('span',{},'Add reps automatically after 3 comfortable days'),auto),
+    el('div',{className:'note'},S.ropeStart?'Skipping started '+S.ropeStart+'.':'Skipping not started.'),
+    S.ropeStart?el('button',{className:'btn sm alt',onclick:()=>{S.ropeStart=today();save();renderMe()}},'Restart skipping from 1 min'):'');
+  root.append(sc);
+  const bk=el('textarea',{rows:3,placeholder:'Backup code appears here'}),bm=el('div',{className:'note'});
+  root.append(el('div',{className:'card'},el('div',{className:'name'},'Backup / move to another phone'),
+    el('div',{className:'row',style:'margin:8px 0'},
+      el('button',{className:'btn sm',onclick:()=>{bk.value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));bk.select();bm.textContent='Copy this code and keep it safe.'}},'Make backup code'),
+      el('button',{className:'btn sm alt',onclick:()=>{try{S=Object.assign(S,JSON.parse(decodeURIComponent(escape(atob(bk.value.trim())))));save();bm.textContent='Restored.';renderMe()}catch(e){bm.textContent='That code did not work.'}}},'Restore from code')),bk,bm));
+}
+
+/* ---------- nav ---------- */
+function show(v){
+  ['today','food','me'].forEach(k=>$('v-'+k).classList.toggle('hide',k!==v));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  if(v==='today')renderToday();if(v==='food')renderFood();if(v==='me')renderMe();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+const h=new Date().getHours();
+$('hello').textContent=(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+', Zainab 🌸';
+$('dateline').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
+renderToday();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
