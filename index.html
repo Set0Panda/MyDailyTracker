@@ -72,11 +72,13 @@ img.prev{max-width:100%;max-height:200px;border-radius:12px;margin-top:8px}
 <main>
  <section id="v-today"></section>
  <section id="v-food" class="hide"></section>
+ <section id="v-plan" class="hide"></section>
  <section id="v-me" class="hide"></section>
 </main>
 <nav>
  <button data-v="today" class="on"><span>🌸</span>Today</button>
  <button data-v="food"><span>🍽️</span>Food</button>
+ <button data-v="plan"><span>✏️</span>Routine</button>
  <button data-v="me"><span>📈</span>Progress</button>
 </nav>
 
@@ -87,9 +89,8 @@ let S={base:20,days:{},ropeStart:null,pain:[],meals:{}};
 try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 S.cfg=Object.assign({step:5,wallSecs:30,wallSets:3,ropeStep:30,auto:true},S.cfg||{});S.paused=S.paused||{};
 let notice='';
-stamp(true);   // first run after this update: existing data gets "time 0" so a cloud copy, if any, wins ties
 // Sync bookkeeping: S.u holds "last changed" times, S.h what each part looked like when last stamped.
-function planStr(){return JSON.stringify([S.base,S.cfg,S.paused,S.ropeStart])}
+function planStr(){return JSON.stringify([S.base,S.cfg,S.paused,S.ropeStart,S.list])}
 function dayStr(k){return JSON.stringify([S.days[k]||null,S.meals[k]||null])}
 function stamp(first){
   S.u=S.u||{plan:0,days:{}};S.h=S.h||{plan:'',days:{}};
@@ -103,37 +104,65 @@ const save=()=>{stamp();store();if(window.rtOnSave)window.rtOnSave()};
 const iso=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
 const today=()=>iso(new Date());
 const $=id=>document.getElementById(id);
-const el=(t,props={},...kids)=>{const e=document.createElement(t);Object.assign(e,props);kids.flat().forEach(k=>e.append(k));return e};
+const el=(t,props={},...kids)=>{const e=document.createElement(t);for(const k in props){if(k.startsWith('aria-')||k==='role')e.setAttribute(k,props[k]);else e[k]=props[k]}kids.flat().forEach(k=>e.append(k));return e};
 const fmtSec=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-
-function ropeSeconds(){
-  if(!S.ropeStart)return 0;
-  const wk=Math.floor((new Date(today())-new Date(S.ropeStart))/(7*864e5));
-  return Math.min(600,60+S.cfg.ropeStep*Math.max(0,wk));
+// The routine is a list S.list of activities she can edit. type: 'reps' (n reps x rs sets), 'sets' (secs x sets, timed holds), 'time' (one timed block, optionally getting longer each week).
+function migrate(){
+  if(Array.isArray(S.list))return;
+  const st=S.cfg.step||5;
+  S.list=[
+    {id:'squats',name:'Squats',type:'reps',n:S.base||20,rs:1,prog:st,on:true},
+    {id:'wall',name:'Wall sits',type:'sets',secs:S.cfg.wallSecs||30,sets:S.cfg.wallSets||3,prog:0,on:true},
+    {id:'push',name:'Assisted push-ups',type:'reps',n:S.base||20,rs:1,prog:st,on:true},
+    {id:'sit',name:'Sit-ups',type:'reps',n:S.base||20,rs:1,prog:st,on:true},
+    {id:'rope',name:'Skipping rope',type:'time',secs:60,ramp:{add:S.cfg.ropeStep||30,max:600,from:S.ropeStart||today()},prog:0,on:!!S.ropeStart}];
 }
+migrate();
+stamp(true);   // first run: existing data gets "time 0" so a cloud copy, if any, wins ties
+
+function itemSecs(it){
+  if(!it.ramp)return it.secs;
+  const wk=Math.floor((new Date(today())-new Date(it.ramp.from||today()))/(7*864e5));
+  return Math.min(it.ramp.max,it.secs+it.ramp.add*Math.max(0,wk));
+}
+const enabledIds=()=>S.list.filter(it=>it.on&&!(S.paused[it.id]&&S.paused[it.id]>=today())).map(it=>it.id);
 function dayRec(d){
-  if(!S.days[d])S.days[d]={reps:S.base,done:{}};
-  return S.days[d];
+  if(!S.days[d])S.days[d]={t:{},done:{}};
+  const rec=S.days[d];rec.t=rec.t||{};
+  if(d===today()){   // today's list follows the routine; earlier days keep the list they had
+    rec.ids=enabledIds();
+    S.list.forEach(it=>{if(it.type==='reps'&&rec.t[it.id]==null)rec.t[it.id]=it.n});
+  }
+  return rec;
+}
+function repsFor(it,rec){const t=rec&&rec.t&&rec.t[it.id];return t!=null?t:(rec&&rec.reps!=null?rec.reps:it.n)}
+function exercises(rec){
+  const ids=rec.ids||(['squats','wall','push','sit'].concat(rec.done&&rec.done.rope?['rope']:[]));
+  return ids.map(id=>S.list.find(it=>it.id===id)).filter(Boolean).map(it=>{
+    if(it.type==='reps'){const n=repsFor(it,rec);return{id:it.id,name:it.name,tgt:n+' reps'+(it.rs>1?' × '+it.rs+' sets':'')}}
+    if(it.type==='sets')return{id:it.id,name:it.name,tgt:it.secs+' seconds × '+it.sets,timer:it.secs,sets:it.sets};
+    const sc=itemSecs(it);return{id:it.id,name:it.name,tgt:fmtSec(sc)+' total',timer:sc,sets:1};
+  });
+}
+// move up: reps +prog, timed +prog seconds. force skips the "same as before" check (used by the manual question)
+function applyProg(rec,prev,force){
+  const ups=[],ids=exercises(rec).map(e=>e.id);
+  S.list.forEach(it=>{
+    if(!it.on||!(it.prog>0)||it.ramp||!ids.includes(it.id))return;
+    if(it.type==='reps'){
+      if(!force&&!prev.every(q=>repsFor(it,q)===repsFor(it,rec)))return;
+      it.n=repsFor(it,rec)+it.prog;ups.push(it.name+' '+it.n);
+    }else{it.secs+=it.prog;ups.push(it.name+' '+it.secs+'s')}
+  });
+  return ups;
 }
 function autoProgress(d,rec){
   if(!S.cfg.auto||rec.askedPlus||!exercises(rec).every(e=>rec.done[e.id]))return;
-  let ok=true;const x=new Date(d);
-  for(let i=1;i<=2;i++){x.setDate(x.getDate()-1);const k=iso(x),q=S.days[k];
-    if(!q||q.reps!==rec.reps||!exercises(q).every(e=>q.done[e.id])||S.pain.some(p=>p.d===k))ok=false}
+  const prev=[1,2].map(i=>{const x=new Date(d);x.setDate(x.getDate()-i);return S.days[iso(x)]});
+  let ok=prev.every((q,i)=>{const x=new Date(d);x.setDate(x.getDate()-i-1);const k=iso(x);return q&&!q.rest&&!S.pain.some(p=>p.d===k)&&exercises(q).length>0&&exercises(q).every(e=>q.done[e.id])});
   if(S.pain.some(p=>p.d===d))ok=false;
   rec.askedPlus=1;
-  if(ok){S.base=rec.reps+S.cfg.step;notice='3 comfortable days in a row — squats, push-ups and sit-ups go up to '+S.base+' tomorrow. 🎉'}
-}
-function exercises(rec){
-  const r=rec.reps;
-  const list=[
-    {id:'squats',name:'Squats',tgt:r+' reps'},
-    {id:'wall',name:'Wall sits',tgt:S.cfg.wallSecs+' seconds × '+S.cfg.wallSets,timer:S.cfg.wallSecs,sets:S.cfg.wallSets},
-    {id:'push',name:'Assisted push-ups',tgt:r+' reps'},
-    {id:'sit',name:'Sit-ups',tgt:r+' reps'}
-  ];
-  if(S.ropeStart)list.push({id:'rope',name:'Skipping rope',tgt:fmtSec(ropeSeconds())+' total',timer:ropeSeconds(),sets:1});
-  return list.filter(e=>!(S.paused[e.id]&&S.paused[e.id]>=today()));
+  if(ok){const ups=applyProg(rec,prev,false);if(ups.length)notice='3 comfortable days in a row — going up: '+ups.join(', ')+' 🎉'}
 }
 const isComplete=d=>{const rec=S.days[d];if(!rec||rec.rest)return false;return exercises(rec).every(e=>rec.done[e.id])};
 const isRest=d=>!!(S.days[d]&&S.days[d].rest);
@@ -182,6 +211,7 @@ function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)
 function renderToday(){
   const root=$('v-today');root.replaceChildren();renderHUD();
   const d=today(),rec=dayRec(d),ex=exercises(rec);
+  if(!ex.length&&!rec.rest){root.append(el('div',{className:'card'},el('div',{className:'name'},'No activities in your routine yet'),el('div',{className:'tgt'},'Add what you want to do each day.'),el('div',{style:'margin-top:8px'},el('button',{className:'btn',onclick:()=>show('plan')},'Set up my routine'))));return}
   const n=ex.filter(e=>rec.done[e.id]).length;
   root.append(el('div',{className:'card'},
     el('div',{className:'row'},el('div',{className:'grow'},el('div',{className:'name'},n===ex.length?'All done today — well done! 🎉':n+' of '+ex.length+' done'),el('div',{className:'tgt'},faceNow()[1])),el('span',{className:'face'},faceNow()[0]),el('span',{className:'pill'},'🔥 '+streak()+' day streak')),
@@ -206,15 +236,13 @@ function renderToday(){
       el('button',{className:'chk','aria-label':'Mark '+e.name+(done?' not done':' done'),onclick:()=>{rec.done[e.id]=!rec.done[e.id];autoProgress(d,rec);save();renderToday()}},'✓'));
     root.append(row);
   });
-  if(!S.ropeStart)root.append(el('div',{className:'card'},el('div',{className:'name'},'Got a skipping rope? 🪢'),el('div',{className:'tgt'},'Starts at 1 minute, then +30 seconds each week until you reach 10 minutes.'),
-    el('div',{style:'margin-top:8px'},el('button',{className:'btn',onclick:()=>{S.ropeStart=today();save();renderToday()}},'I have my rope — start today'))));
-  else if(ropeSeconds()<600)root.append(el('div',{className:'note',style:'padding:0 6px'},'Skipping goes up by 30 seconds each week (10 mins is the goal).'));
   if(notice)root.append(el('div',{className:'card'},el('div',{className:'name'},notice)));
-  if(n===ex.length&&!rec.askedPlus&&!S.cfg.auto){
-    root.append(el('div',{className:'card'},el('div',{className:'name'},'Did it feel comfortable?'),el('div',{className:'tgt'},'Squats, push-ups and sit-ups are '+rec.reps+' now. Add '+S.cfg.step+' more from tomorrow only if it felt OK.'),
+  if(n===ex.length&&!rec.askedPlus&&!S.cfg.auto&&S.list.some(it=>it.on&&it.prog>0&&!it.ramp)){
+    const names=S.list.filter(it=>it.on&&it.prog>0&&!it.ramp).map(it=>it.name).join(', ');
+    root.append(el('div',{className:'card'},el('div',{className:'name'},'Did it feel comfortable?'),el('div',{className:'tgt'},'Move up '+names+' from tomorrow only if it felt OK.'),
       el('div',{className:'row',style:'margin-top:8px'},
-        el('button',{className:'btn',onclick:()=>{S.base=rec.reps+S.cfg.step;rec.askedPlus=1;save();renderToday()}},'Yes, add '+S.cfg.step),
-        el('button',{className:'btn alt',onclick:()=>{S.base=rec.reps;rec.askedPlus=1;save();renderToday()}},'Stay the same'))));
+        el('button',{className:'btn',onclick:()=>{const u=applyProg(rec,[],true);rec.askedPlus=1;notice=u.length?'Going up: '+u.join(', '):'';save();renderToday()}},'Yes, move up'),
+        el('button',{className:'btn alt',onclick:()=>{rec.askedPlus=1;save();renderToday()}},'Stay the same'))));
   }
   if(n<ex.length)root.append(el('div',{style:'text-align:center;margin:8px'},el('button',{className:'hurt',onclick:()=>{rec.rest=true;stopTimer();save();renderToday()}},'Not today — take a rest day')));
   root.append(el('div',{id:'painbox'}));
@@ -225,10 +253,11 @@ const SWAPS={squats:'Try squats to a chair, going down only part-way, with your 
 function showHelp(box,name,id){
   const g=el('div',{className:'card'},el('div',{className:'name'},'What to do now'),
     el('div',{className:'tgt'},'Stop that exercise and rest. Mild muscle ache is normal; sharp, pinching or joint pain is not. If it is sharp, gets worse, or lasts more than a couple of days, get it checked by a doctor or physio before carrying on.'),
-    el('div',{className:'tgt',style:'margin-top:6px'},'Easier option: '+(SWAPS[id]||'')),
+    el('div',{className:'tgt',style:'margin-top:6px'},'Easier option: '+(SWAPS[id]||'Do a gentler or shorter version, or skip it for a few days.')),
     el('div',{className:'row',style:'margin-top:8px;flex-wrap:wrap'},
       el('button',{className:'btn sm',onclick:()=>{const x=new Date();x.setDate(x.getDate()+7);S.paused[id]=iso(x);save();renderToday()}},'Skip this for 7 days'),
-      el('button',{className:'btn sm alt',onclick:()=>{S.base=Math.max(5,S.base-S.cfg.step);dayRec(today()).reps=S.base;save();renderToday()}},'Lower reps by '+S.cfg.step)));
+      el('button',{className:'btn sm alt',onclick:()=>{const it=S.list.find(x=>x.id===id);if(it){const rec=dayRec(today());
+        if(it.type==='reps'){it.n=Math.max(1,it.n-Math.max(1,it.prog||5));rec.t[id]=it.n}else{it.secs=Math.max(5,Math.round(it.secs*.85))}}save();renderToday()}},'Make it a bit easier')));
   box.append(g);
 }
 function openPain(name,id){
@@ -255,7 +284,7 @@ function renderFood(){
   const d=today(),meals=S.meals[d]||[];
   const total=meals.reduce((a,m)=>a+m.kcal,0);
   root.append(el('div',{className:'card'},el('div',{className:'tgt'},'Today so far'),el('div',{className:'big'},total+' kcal'),
-    S.cfg.goal?el('div',{className:'tgt'},total<=S.cfg.goal?(S.cfg.goal-total)+' left of your '+S.cfg.goal+' goal':(total-S.cfg.goal)+' over your '+S.cfg.goal+' goal — that\'s okay, tomorrow is a new day'):el('div',{className:'tgt'},'Set a daily goal in Progress → My plan if you want one.')));
+    S.cfg.goal?el('div',{className:'tgt'},total<=S.cfg.goal?(S.cfg.goal-total)+' left of your '+S.cfg.goal+' goal':(total-S.cfg.goal)+' over your '+S.cfg.goal+' goal — that\'s okay, tomorrow is a new day'):el('div',{className:'tgt'},'Set a daily goal in Progress → Settings if you want one.')));
   const q=el('input',{type:'text',placeholder:'Search: rice, chicken, tea…'}),chips=el('div',{className:'chips'});
   const draw=()=>{chips.replaceChildren();FOODS.filter(f=>f[0].toLowerCase().includes(q.value.trim().toLowerCase())).forEach(f=>chips.append(el('button',{onclick:()=>{(S.meals[d]=S.meals[d]||[]).push({name:f[0],kcal:f[1]});save();renderFood()}},f[0]+' · '+f[1])))};
   q.oninput=draw;draw();
@@ -266,6 +295,80 @@ function renderFood(){
   if(!meals.length)list.append(el('div',{className:'tgt'},'Nothing logged yet.'));
   meals.forEach((m,i)=>list.append(el('div',{className:'meal'},el('span',{},m.name),el('span',{},m.kcal+' kcal ',el('button',{className:'hurt','aria-label':'Remove',onclick:()=>{meals.splice(i,1);save();renderFood()}},'✕')))));
   root.append(list,el('div',{className:'note',style:'padding:0 6px'},'Estimates only — real portions and oils change the numbers. Use it as a guide, not a rule.'));
+}
+
+/* ---------- Routine editor ---------- */
+const summ=it=>it.type==='reps'?it.n+' reps'+(it.rs>1?' × '+it.rs:''):it.type==='sets'?it.secs+'s × '+it.sets:(it.ramp?fmtSec(it.secs)+', +'+it.ramp.add+'s a week up to '+fmtSec(it.ramp.max):fmtSec(it.secs));
+const PRESETS=[['Lunges',{type:'reps',n:10,rs:2,prog:2}],['Plank',{type:'sets',secs:20,sets:3,prog:5}],['Jumping jacks',{type:'reps',n:20,rs:1,prog:5}],['Glute bridges',{type:'reps',n:15,rs:1,prog:3}],['Walk',{type:'time',secs:600,prog:0}],['Stretching',{type:'time',secs:300,prog:0}],['Skipping rope',{type:'time',secs:60,ramp:{add:30,max:600},prog:0}]];
+let editing=null,draft=null;
+function newId(){return 'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
+function renderPlan(){
+  const root=$('v-plan');root.replaceChildren();
+  root.append(el('div',{className:'card'},el('div',{className:'name'},'My routine ✏️'),el('div',{className:'tgt'},'Choose what you do each day, in this order. Change the numbers whenever you like.')));
+  S.list.forEach((it,i)=>{
+    if(editing===it.id){root.append(planForm());return}
+    const on=el('input',{type:'checkbox',checked:!!it.on,'aria-label':'Include '+it.name,onchange:()=>{it.on=on.checked;if(it.on&&it.ramp&&!it.ramp.from)it.ramp.from=today();save();renderPlan()}});
+    root.append(el('div',{className:'card row'},
+      el('div',{className:'grow'},el('div',{className:'name',style:it.on?'':'opacity:.5'},it.name),el('div',{className:'tgt'},summ(it)+(it.prog>0&&!it.ramp?' · move up '+it.prog:'')+(it.on?'':' · off'))),
+      el('div',{style:'display:flex;flex-direction:column;gap:2px'},
+        el('button',{className:'hurt','aria-label':'Move up',style:i?'':'visibility:hidden',onclick:()=>{[S.list[i-1],S.list[i]]=[S.list[i],S.list[i-1]];save();renderPlan()}},'▲'),
+        el('button',{className:'hurt','aria-label':'Move down',style:i<S.list.length-1?'':'visibility:hidden',onclick:()=>{[S.list[i+1],S.list[i]]=[S.list[i],S.list[i+1]];save();renderPlan()}},'▼')),
+      el('button',{className:'btn sm alt',onclick:()=>{editing=it.id;draft=JSON.parse(JSON.stringify(it));renderPlan()}},'Edit'),on));
+  });
+  if(editing==='new')root.append(planForm());
+  else{
+    root.append(el('div',{style:'text-align:center;margin:10px'},el('button',{className:'btn',onclick:()=>{editing='new';draft={id:newId(),name:'',type:'reps',n:10,rs:1,secs:30,sets:3,prog:0,on:true};renderPlan()}},'+ Add an activity')));
+    const ch=el('div',{className:'chips'});
+    PRESETS.forEach(p=>{if(S.list.some(x=>x.name===p[0]))return;ch.append(el('button',{onclick:()=>{S.list.push(Object.assign({id:newId(),name:p[0],on:true,rs:1},JSON.parse(JSON.stringify(p[1])),p[1].ramp?{ramp:Object.assign({from:today()},p[1].ramp)}:{}));save();renderPlan()}},'+ '+p[0]))});
+    if(ch.children.length)root.append(el('div',{className:'card'},el('div',{className:'tgt'},'Quick add'),ch));
+  }
+}
+function planForm(){
+  const d=draft,isNew=editing==='new',box=el('div',{className:'card'});
+  const field=(label,input)=>el('label',{className:'meal'},el('span',{},label),input);
+  const numIn=(key,w)=>{const i=el('input',{type:'text',inputMode:'numeric',value:String(d[key]),style:'width:'+(w||80)+'px',oninput:()=>{d[key]=i.value}});return i};
+  const name=el('input',{type:'text',placeholder:'e.g. Lunges',value:d.name,oninput:()=>{d.name=name.value}});
+  const type=el('select',{style:'width:190px',onchange:()=>{d.type=type.value;if(d.type==='time'&&!(d.secs>=5))d.secs=300;draw()}},
+    ...[['reps','Counted reps'],['sets','Timed holds in sets'],['time','One timed block']].map(o=>el('option',{value:o[0],selected:d.type===o[0]},o[1])));
+  const msg=el('div',{className:'rt-err',style:'color:var(--warn);font-size:14px;min-height:18px'});
+  function draw(){
+    box.replaceChildren();
+    box.append(el('div',{className:'name'},isNew?'New activity':'Edit '+draft.name),field('Name',name),field('Type',type));
+    if(d.type==='reps'){box.append(field('Reps each set',numIn('n')),field('Sets (1 if just one go)',numIn('rs')),field('Move up by (0 = never)',numIn('prog')),el('div',{className:'note'},'"Move up" adds this many reps after 3 comfortable days, or when you say it felt OK.'))}
+    if(d.type==='sets'){box.append(field('Seconds per hold',numIn('secs')),field('Sets',numIn('sets')),field('Move up by seconds (0 = never)',numIn('prog')))}
+    if(d.type==='time'){
+      const mins=el('input',{type:'text',inputMode:'decimal',value:String(+(d.secs/60).toFixed(2)),style:'width:80px',oninput:()=>{const v=parseFloat(mins.value);if(v>0)d.secs=Math.round(v*60)}});
+      const ramp=el('input',{type:'checkbox',checked:!!d.ramp,onchange:()=>{d.ramp=ramp.checked?{add:30,max:600,from:today()}:null;draw()}});
+      box.append(field('Minutes (start)',mins),el('label',{className:'meal'},el('span',{},'Get longer each week'),ramp));
+      if(d.ramp){const add=el('input',{type:'text',inputMode:'numeric',value:String(d.ramp.add),style:'width:80px',oninput:()=>{d.ramp.add=parseInt(add.value,10)||0}});
+        const mx=el('input',{type:'text',inputMode:'decimal',value:String(+(d.ramp.max/60).toFixed(2)),style:'width:80px',oninput:()=>{const v=parseFloat(mx.value);if(v>0)d.ramp.max=Math.round(v*60)}});
+        box.append(field('Add seconds each week',add),field('Goal (minutes)',mx));
+      }else box.append(field('Move up by seconds (0 = never)',numIn('prog')));
+    }
+    box.append(msg,el('div',{className:'row',style:'flex-wrap:wrap;margin-top:8px'},
+      el('button',{className:'btn',onclick:commit},'Save'),
+      el('button',{className:'btn alt',onclick:()=>{editing=null;draft=null;renderPlan()}},'Cancel'),
+      isNew?'':el('button',{className:'hurt',onclick:askDelete},'Delete')));
+  }
+  function commit(){
+    const nm=d.name.trim();if(!nm){msg.textContent='Give it a name.';return}
+    const int=(v,lo,hi)=>{const x=parseInt(v,10);return x>=lo&&x<=hi?x:null};
+    const out={id:d.id,name:nm.slice(0,40),type:d.type,on:d.on!==false,prog:int(d.prog||0,0,200)};
+    if(out.prog==null){msg.textContent='"Move up" must be a number from 0 to 200.';return}
+    if(d.type==='reps'){out.n=int(d.n,1,500);out.rs=int(d.rs,1,20);if(out.n==null||out.rs==null){msg.textContent='Reps must be 1–500 and sets 1–20.';return}}
+    if(d.type==='sets'){out.secs=int(d.secs,5,3600);out.sets=int(d.sets,1,20);if(out.secs==null||out.sets==null){msg.textContent='Seconds must be 5–3600 and sets 1–20.';return}}
+    if(d.type==='time'){out.secs=int(d.secs,5,14400);if(out.secs==null){msg.textContent='Enter the minutes, for example 5 or 1.5.';return}
+      if(d.ramp){out.ramp={add:int(d.ramp.add,0,600),max:int(d.ramp.max,5,14400),from:d.ramp.from||today()};if(out.ramp.add==null||out.ramp.max==null){msg.textContent='Weekly increase 0–600 seconds; goal must be a number of minutes.';return}out.prog=0}}
+    const i=S.list.findIndex(x=>x.id===out.id);
+    if(i>=0)S.list[i]=out;else S.list.push(out);
+    const rec=S.days[today()];if(rec&&out.type==='reps'&&!(rec.done&&rec.done[out.id])){rec.t=rec.t||{};rec.t[out.id]=out.n}
+    editing=null;draft=null;save();renderPlan();
+  }
+  function askDelete(){
+    box.replaceChildren(el('div',{className:'name'},'Delete '+d.name+'?'),el('div',{className:'tgt'},'Past days keep their ticks, but this activity leaves your routine.'),
+      el('div',{className:'row',style:'margin-top:8px'},el('button',{className:'btn',onclick:()=>{S.list=S.list.filter(x=>x.id!==d.id);editing=null;draft=null;save();renderPlan()}},'Delete it'),el('button',{className:'btn alt',onclick:draw},'Keep it')));
+  }
+  draw();return box;
 }
 
 /* ---------- Progress ---------- */
@@ -287,38 +390,35 @@ function renderMe(){
     el('div',{className:'grow'},el('div',{className:'tgt'},'Days completed'),el('div',{className:'big'},String(n))),
     el('div',{className:'grow'},el('div',{className:'tgt'},'Current streak'),el('div',{className:'big'},String(streak()))))));
   root.append(el('div',{className:'card'},el('div',{className:'name'},'Where you are now'),
-    el('div',{className:'tgt'},'Squats / push-ups / sit-ups: '+S.base+' each. Wall sits: 30s × 3. Skipping: '+(S.ropeStart?fmtSec(ropeSeconds())+' (goal 10:00)':'not started yet'))));
+    el('div',{className:'tgt'},S.list.filter(it=>it.on).map(it=>it.name+': '+summ(it)).join(' · ')||'No activities yet')));
   root.append(el('div',{className:'card'},el('div',{className:'name'},n>=21||streak()>=14?'You\'ve been consistent! 💪':'Keep going'),
-    el('div',{className:'tgt'},n>=21||streak()>=14?'Time to level up: raise your targets in My plan below.':'Keep ticking days off. After about 3 weeks you can raise your own targets in My plan below.')));
+    el('div',{className:'tgt'},n>=21||streak()>=14?'Time to level up: raise your targets in the Routine tab.':'Keep ticking days off. After about 3 weeks you can raise your own targets in the Routine tab.')));
   const pc=el('div',{className:'card'},el('div',{className:'name'},'Things that hurt'));
   if(!S.pain.length)pc.append(el('div',{className:'tgt'},'Nothing noted. Good!'));
   S.pain.slice(0,10).forEach(p=>pc.append(el('div',{className:'meal'},el('span',{},p.ex+(p.note?' — '+p.note:'')),el('span',{className:'tgt'},p.d))));
   root.append(pc);
-  const c=S.cfg,num=(label,key,min,max)=>{const i=el('input',{type:'text',inputMode:'numeric',value:String(c[key]),style:'width:80px',onchange:()=>{const v=parseInt(i.value,10);if(v>=min&&v<=max){c[key]=v;save()}else i.value=c[key]}});return el('div',{className:'meal'},el('span',{},label),i)};
+  const c=S.cfg;
   const goalIn=el('input',{type:'text',inputMode:'numeric',value:String(c.goal||''),placeholder:'off',style:'width:80px',onchange:()=>{const v=parseInt(goalIn.value,10);c.goal=v>=800&&v<=6000?v:0;goalIn.value=c.goal||'';save()}});
   const sz=el('select',{style:'width:120px',onchange:()=>{c.size=parseFloat(sz.value);save();applySize()}},...[['Small',.9],['Normal',1],['Large',1.15],['Extra large',1.3]].map(o=>el('option',{value:String(o[1]),selected:(c.size||1)===o[1]},o[0])));
   const auto=el('input',{type:'checkbox',checked:c.auto,onchange:()=>{c.auto=auto.checked;save()}});
-  const sc=el('div',{className:'card'},el('div',{className:'name'},'My plan (change anything)'),
-    el('div',{className:'meal'},el('span',{},'Squats / push-ups / sit-ups now'),(()=>{const i=el('input',{type:'text',inputMode:'numeric',value:String(S.base),style:'width:80px',onchange:()=>{const v=parseInt(i.value,10);if(v>=1&&v<=200){S.base=v;dayRec(today()).reps=v;save()}else i.value=S.base}});return i})()),
-    num('Add this many when ready','step',1,20),num('Wall sit seconds','wallSecs',10,180),num('Wall sit sets','wallSets',1,6),num('Skipping: add seconds each week','ropeStep',5,120),
+  const sc=el('div',{className:'card'},el('div',{className:'name'},'Settings'),
     el('div',{className:'meal'},el('span',{},'Daily calorie goal (optional)'),goalIn),
     el('div',{className:'meal'},el('span',{},'Text size'),sz),
-    el('label',{className:'meal'},el('span',{},'Add reps automatically after 3 comfortable days'),auto),
-    el('div',{className:'note'},S.ropeStart?'Skipping started '+S.ropeStart+'.':'Skipping not started.'),
-    S.ropeStart?el('button',{className:'btn sm alt',onclick:()=>{S.ropeStart=today();save();renderMe()}},'Restart skipping from 1 min'):'');
+    el('label',{className:'meal'},el('span',{},'Move up automatically after 3 comfortable days'),auto),
+    '');
   root.append(sc);
   const bk=el('textarea',{rows:3,placeholder:'Backup code appears here'}),bm=el('div',{className:'note'});
   root.append(el('div',{className:'card'},el('div',{className:'name'},'Backup / move to another phone'),
     el('div',{className:'row',style:'margin:8px 0'},
       el('button',{className:'btn sm',onclick:()=>{bk.value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));bk.select();bm.textContent='Copy this code and keep it safe.'}},'Make backup code'),
-      el('button',{className:'btn sm alt',onclick:()=>{try{S=Object.assign(S,JSON.parse(decodeURIComponent(escape(atob(bk.value.trim())))));save();bm.textContent='Restored.';renderMe()}catch(e){bm.textContent='That code did not work.'}}},'Restore from code')),bk,bm));
+      el('button',{className:'btn sm alt',onclick:()=>{try{S=Object.assign(S,JSON.parse(decodeURIComponent(escape(atob(bk.value.trim())))));migrate();save();bm.textContent='Restored.';renderMe()}catch(e){bm.textContent='That code did not work.'}}},'Restore from code')),bk,bm));
 }
 
 /* ---------- nav ---------- */
 function show(v){
-  ['today','food','me'].forEach(k=>$('v-'+k).classList.toggle('hide',k!==v));
+  ['today','food','plan','me'].forEach(k=>$('v-'+k).classList.toggle('hide',k!==v));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
-  if(v==='today')renderToday();if(v==='food')renderFood();if(v==='me')renderMe();
+  if(v==='today')renderToday();if(v==='food')renderFood();if(v==='plan')renderPlan();if(v==='me')renderMe();
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 const h=new Date().getHours();

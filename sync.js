@@ -20,14 +20,14 @@ const painKey=p=>p.d+'|'+p.ex+'|'+(p.note||'');
 function payload(){
   const days={};
   new Set([...Object.keys(S.days),...Object.keys(S.meals)]).forEach(k=>{days[k]={u:S.u.days[k]||0,d:S.days[k]||null,m:S.meals[k]||null}});
-  return{v:1,plan:{u:S.u.plan||0,base:S.base,cfg:S.cfg,paused:S.paused,ropeStart:S.ropeStart},days,pain:S.pain};
+  return{v:1,plan:{u:S.u.plan||0,base:S.base,cfg:S.cfg,paused:S.paused,ropeStart:S.ropeStart,list:S.list},days,pain:S.pain};
 }
 // returns {changedLocal, needPush}
 function merge(r){
   let changedLocal=false,needPush=false;
   if(!r||typeof r!=='object'||r.v!==1)return{changedLocal,needPush:true};
   const rp=r.plan||{};
-  if((rp.u||0)>(S.u.plan||0)){S.base=rp.base;S.cfg=Object.assign({step:5,wallSecs:30,wallSets:3,ropeStep:30,auto:true},rp.cfg||{});S.paused=rp.paused||{};S.ropeStart=rp.ropeStart||null;S.u.plan=rp.u;S.h.plan=planStr();changedLocal=true}
+  if((rp.u||0)>(S.u.plan||0)){S.base=rp.base;S.cfg=Object.assign({step:5,wallSecs:30,wallSets:3,ropeStep:30,auto:true},rp.cfg||{});S.paused=rp.paused||{};S.ropeStart=rp.ropeStart||null;if(Array.isArray(rp.list))S.list=rp.list;S.u.plan=rp.u;S.h.plan=planStr();changedLocal=true}
   else if((S.u.plan||0)>(rp.u||0))needPush=true;
   const rd=r.days||{};
   Object.keys(rd).forEach(k=>{
@@ -76,7 +76,7 @@ async function onUser(u){
   user=u;
   if(!user){setState('off');listen();return}
   // data from a different account must not mix into this one
-  if(S.uid&&S.uid!==user.id){const keep={cfg:S.cfg};S.days={};S.meals={};S.pain=[];S.paused={};S.ropeStart=null;S.base=20;S.u={plan:0,days:{}};S.h={plan:'',days:{}};stamp(true);rerender()}
+  if(S.uid&&S.uid!==user.id){const keep={cfg:S.cfg};S.days={};S.meals={};S.pain=[];S.paused={};S.ropeStart=null;S.base=20;S.list=null;migrate();S.u={plan:0,days:{}};S.h={plan:'',days:{}};stamp(true);rerender()}
   S.uid=user.id;store();
   listen();await sync();
 }
